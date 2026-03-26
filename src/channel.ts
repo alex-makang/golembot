@@ -27,6 +27,8 @@ export interface ChannelMessage {
   text: string;
   /** Platform-native message ID, used for quote/reply. */
   messageId?: string;
+  /** Platform-native thread or conversation root ID, used for thread-scoped routing. */
+  threadId?: string;
   /** Images attached to the message (downloaded by the adapter). */
   images?: ImageAttachment[];
   /** Files (non-image) attached to the message (downloaded by the adapter). */
@@ -92,6 +94,15 @@ export interface ChannelAdapter {
    */
   typing?(msg: ChannelMessage): Promise<void>;
   /**
+   * Optional: create a temporary status/progress message that can be updated.
+   * Returns a platform-native status identifier if supported.
+   */
+  sendStatus?(msg: ChannelMessage, text: string): Promise<string>;
+  /** Optional: update a previously created status/progress message. */
+  updateStatus?(msg: ChannelMessage, statusId: string, text: string): Promise<void>;
+  /** Optional: clear a previously created status/progress message. */
+  clearStatus?(msg: ChannelMessage, statusId: string): Promise<void>;
+  /**
    * Optional: resolve group members for @mention support.
    * Returns a map of display name → platform-specific user ID.
    * Called by the gateway when the AI reply contains @mentions.
@@ -118,7 +129,19 @@ export interface ChannelAdapter {
 }
 
 export function buildSessionKey(msg: ChannelMessage): string {
+  if (msg.channelType === 'slack' && msg.chatType === 'dm' && msg.threadId) {
+    return `slack:${msg.chatId}:${msg.senderId}:thread:${msg.threadId}`;
+  }
   return `${msg.channelType}:${msg.chatId}:${msg.senderId}`;
+}
+
+export function buildConversationKey(
+  msg: Pick<ChannelMessage, 'channelType' | 'chatId' | 'chatType' | 'threadId'>,
+): string {
+  if (msg.channelType === 'slack' && msg.chatType === 'group' && msg.threadId) {
+    return `slack:${msg.chatId}:thread:${msg.threadId}`;
+  }
+  return `${msg.channelType}:${msg.chatId}`;
 }
 
 /**
